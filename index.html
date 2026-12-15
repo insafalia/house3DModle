@@ -241,6 +241,7 @@
       <button data-preset="exterior" class="active">Exterior</button>
       <button data-preset="entrance">Entrance</button>
       <button data-preset="hall">Hall</button>
+      <button data-preset="courtyard">Garden (OTS)</button>
       <button data-preset="kitchen">Kitchen</button>
       <button data-preset="bedroom">GF Bedroom</button>
       <button data-preset="gfbath">GF Bath</button>
@@ -297,6 +298,7 @@
       exterior:   { pos: pt(-24, -26, 25),    target: pt(9.5, 13, 10),     cut: 'full', mode: 'orbit' },
       entrance:   { pos: pt(3.2, -11.5, 8),   target: pt(3.2, 4, 6.2),     cut: 'full', mode: 'orbit' },
       hall:       { pos: pt(-2, 13.5, 15.5),  target: pt(7.5, 10.0, 4.5),  cut: 'gf',   mode: 'orbit' },
+      courtyard:  { pos: pt(6.5, 11.0, 14.5), target: pt(12.8, 14.3, 4.8), cut: 'gf',   mode: 'orbit' },
       kitchen:    { pos: pt(7.5, 18.0, 15.0), target: pt(16.5, 25.0, 4.5), cut: 'gf',   mode: 'orbit' },
       bedroom:    { pos: pt(20.0, -3.0, 14.5),target: pt(14.5, 6.5, 4.5),  cut: 'gf',   mode: 'orbit' },
       gfbath:     { pos: pt(13.0, 13.0, 14.5),target: pt(18.0, 15.5, 4.5), cut: 'gf',   mode: 'orbit' },
@@ -321,6 +323,7 @@
       { id: 'f1_int',   label: '1st Floor Slab & Rooms',  match: n => /^(FloorSlab_1stFloor|Floor_Tiles_1F|Bath_.*_1F|Balcony_.*1F|Balcony_Roof|Loft_.*1F|Stair_1F_)/i.test(n) },
       { id: 'gf_walls', label: 'Ground Floor Walls',      match: n => /^(Wall_[ABCD]_|Wall_Int_|House_Plinth_)/i.test(n) },
       { id: 'gf_open',  label: 'Ground Doors & Windows',  match: n => /^(Door_Main_|Door_Int_|Window_Bath_|Window_Hall_|Window_Int_)/i.test(n) },
+      { id: 'garden',   label: 'Center Garden (OTS)',     match: n => /^OTS_Garden_/i.test(n) },
       { id: 'gf_int',   label: 'Ground Furniture & Tiles',match: n => /^(Hall_|GF_|Kitchen_|Bath_.*_GF|Loft_.*_GF|Loft_Slab_Bedroom|Loft_Slab_Kitchen)/i.test(n) },
       { id: 'struct',   label: 'Pillars & GF Stairs',     match: n => /^(Pillar_|Stair_Flight|Stair_Landing)/i.test(n) },
       { id: 'env',      label: 'Trees, Road & Ground',    match: n => /^(Tree_|Shrub_|Site_|Entrance_Granite|Land_Plot)/i.test(n) },
