@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>House 3D Interactive Viewer</title>
+  <style>
+    :root {
+      --panel-bg: rgba(15, 23, 36, 0.78);
+      --panel-border: rgba(255, 255, 255, 0.14);
+      --accent: #38bdf8;
+      --accent-2: #0ea5e9;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: linear-gradient(180deg, #b8d3eb 0%, #dce9f5 60%, #e9eef2 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      touch-action: none;
+    }
+    #canvas-container { position: fixed; inset: 0; }
+    .hud-top {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      pointer-events: none; z-index: 10;
+    }
+    .card {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { font-size: 14px; font-weight: 600; letter-spacing: 0.2px; }
+    .brand span { font-size: 11px; color: var(--muted); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    button {
+      appearance: none; border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(255,255,255,0.08); color: var(--text);
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    button:hover { background: rgba(255,255,255,0.18); }
+    button.active {
+      background: var(--accent-2); border-color: var(--accent);
+      color: #fff; box-shadow: 0 0 12px rgba(56,189,248,0.35);
+    }
+    .hud-bottom {
+      position: fixed; bottom: 14px; left: 12px; right: 12px;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; justify-content: space-between;
+      pointer-events: none; z-index: 10;
+    }
+    .help-text { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+    .help-text b { color: var(--text); font-weight: 600; }
+    .mobile-pad {
+      display: none; pointer-events: auto;
+      grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(2, 42px); gap: 4px;
+    }
+    .mobile-pad button { padding: 0; font-size: 15px; display: grid; place-items: center; }
+    body.walk-mode .mobile-pad { display: grid; }
+    #loader {
+      position: fixed; inset: 0; display: grid; place-items: center; z-index: 30;
+      background: rgba(15, 23, 36, 0.9); transition: opacity 0.35s ease;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    .loader-box { text-align: center; padding: 24px 30px; border-radius: 16px; background: rgba(30,41,59,0.85); border: 1px solid var(--panel-border); }
+    .bar-wrap { width: 220px; height: 6px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; margin: 12px auto 6px; }
+    .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.15s ease; }
+    #err-banner {
+      display: none; margin-top: 10px; max-width: 360px; font-size: 12px; color: #fca5a5; line-height: 1.4;
+    }
+    @media (max-width: 640px) {
+      .brand span { display: none; }
+      button { padding: 5px 8px; font-size: 11px; }
+      .help-text { display: none; }
+    }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-top">
+    <div class="card brand">
+      <div>
+        <h1>House 3D Walkthrough</h1>
+        <span>Ground + 1st Floor + Terrace (Blender &rarr; GLB)</span>
+      </div>
+    </div>
+
+    <div class="card btn-row" id="mode-buttons">
+      <button data-mode="orbit" class="active">Orbit View</button>
+      <button data-mode="walk">Walk Inside</button>
+    </div>
+
+    <div class="card btn-row" id="cut-buttons">
+      <button data-cut="full" class="active">Full House</button>
+      <button data-cut="f1">1st Floor Cut</button>
+      <button data-cut="gf">Ground Floor Cut</button>
+    </div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="card btn-row" id="preset-buttons">
+      <button data-preset="exterior" class="active">Exterior</button>
+      <button data-preset="entrance">Entrance</button>
+      <button data-preset="hall">Hall</button>
+      <button data-preset="kitchen">Kitchen</button>
+      <button data-preset="bedroom">GF Bedroom</button>
+      <button data-preset="firstfloor">1st Floor</button>
+      <button data-preset="terrace">Terrace</button>
+    </div>
+
+    <div class="card help-text" id="help-box">
+      <b>Orbit:</b> Left-drag rotate &middot; Right-drag pan &middot; Scroll zoom<br/>
+      <b>Walk:</b> Click <i>Walk Inside</i>, drag look, <b>WASD</b>/Arrows move, <b>E/Q</b> up/down
+    </div>
+
+    <div class="card mobile-pad" id="mobile-pad">
+      <button data-move="up" title="Go Up">&#9650;Z</button>
+      <button data-move="fwd">&#8593;</button>
+      <button data-move="dn" title="Go Down">&#9660;Z</button>
+      <button data-move="left">&#8592;</button>
+      <button data-move="back">&#8595;</button>
+      <button data-move="right">&#8594;</button>
+    </div>
+  </div>
+
+  <div id="loader">
+    <div class="loader-box">
+      <div style="font-size:15px;font-weight:600;">Loading 3D House Model...</div>
+      <div class="bar-wrap"><div class="bar-fill" id="bar"></div></div>
+      <div style="font-size:12px;color:#94a3b8;" id="pct">0%</div>
+      <div id="err-banner"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const FT = 0.3048;
+    // Convert Blender (X, Y, Z) in feet -> Three.js Y-up meters (X, Z, -Y)
+    const pt = (x, y, z) => new THREE.Vector3(x * FT, z * FT, -y * FT);
+
+    const PRESETS = {
+      exterior:   { pos: pt(-24, -26, 25),   target: pt(9.5, 13, 10),   cut: 'full', mode: 'orbit' },
+      entrance:   { pos: pt(3.2, -11.5, 8),  target: pt(3.2, 4, 6.2),   cut: 'full', mode: 'orbit' },
+      hall:       { pos: pt(1.8, 12.5, 8.2), target: pt(9.3, 8.8, 6.5), cut: 'gf',   mode: 'walk'  },
+      kitchen:    { pos: pt(10.5, 22.5, 8.6),target: pt(17.2, 25.3, 6.0),cut: 'gf',  mode: 'walk'  },
+      bedroom:    { pos: pt(18.5, 3.0, 8.5), target: pt(13.8, 6.9, 5.2),cut: 'gf',   mode: 'walk'  },
+      firstfloor: { pos: pt(-4, -8, 30),     target: pt(10, 14, 18),    cut: 'f1',   mode: 'orbit' },
+      terrace:    { pos: pt(-11, -9, 38),    target: pt(9.5, 15, 25),   cut: 'full', mode: 'orbit' },
+    };
+
+    const CUT_PLANES = {
+      full: null,
+      f1:   new THREE.Plane(new THREE.Vector3(0, -1, 0), 23.35 * FT),
+      gf:   new THREE.Plane(new THREE.Vector3(0, -1, 0), 12.85 * FT),
+    };
+
+    const container = document.getElementById('canvas-container');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.localClippingEnabled = true;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xd6e6f2, 0.0045);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.05, 400);
+    camera.position.copy(PRESETS.exterior.pos);
+
+    const orbit = new OrbitControls(camera, renderer.domElement);
+    orbit.enableDamping = true;
+    orbit.dampingFactor = 0.07;
+    orbit.maxPolarAngle = Math.PI * 0.495;
+    orbit.minDistance = 0.5;
+    orbit.maxDistance = 85;
+    orbit.target.copy(PRESETS.exterior.target);
+    orbit.update();
+
+    // Clean Daylight + Soft Bounce Fill (zero saved scene lights in GLB)
+    const hemi = new THREE.HemisphereLight(0xf6faff, 0x8ea17c, 1.35);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xfff5e4, 2.25);
+    sun.position.set(18, 32, 16);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 90;
+    const d = 18;
+    sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d;  sun.shadow.camera.bottom = -d;
+    sun.shadow.bias = -0.0005;
+    scene.add(sun);
+
+    const fill = new THREE.DirectionalLight(0xd9e8ff, 0.85);
+    fill.position.set(-16, 18, -14);
+    scene.add(fill);
+
+    // Track loaded materials for Floor Cutaway toggling
+    const modelMaterials = [];
+    let currentCut = 'full';
+    function applyCut(mode) {
+      currentCut = mode;
+      const plane = CUT_PLANES[mode];
+      for (const m of modelMaterials) {
+        m.clippingPlanes = plane ? [plane] : [];
+        m.needsUpdate = true;
+      }
+      document.querySelectorAll('#cut-buttons button').forEach(b => {
+        b.classList.toggle('active', b.dataset.cut === mode);
+      });
+    }
+
+    // Orbit vs Walk Inside controller
+    let navMode = 'orbit';
+    let yaw = 0, pitch = 0;
+    let draggingWalk = false, prevX = 0, prevY = 0;
+    const keys = new Set();
+    const touchMove = { fwd: 0, back: 0, left: 0, right: 0, up: 0, dn: 0 };
+
+    function syncYawPitchFromCamera() {
+      const euler = new THREE.Euler(0, 0, 0, 'YXZ').setFromQuaternion(camera.quaternion);
+      yaw = euler.y;
+      pitch = THREE.MathUtils.clamp(euler.x, -Math.PI * 0.45, Math.PI * 0.45);
+    }
+
+    function setNavMode(mode) {
+      navMode = mode;
+      orbit.enabled = (mode === 'orbit');
+      document.body.classList.toggle('walk-mode', mode === 'walk');
+      document.querySelectorAll('#mode-buttons button').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+      if (mode === 'walk') {
+        syncYawPitchFromCamera();
+      } else {
+        const dir = new THREE.Vector3(0, 0, -3).applyQuaternion(camera.quaternion);
+        orbit.target.copy(camera.position).add(dir);
+        orbit.update();
+      }
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (navMode !== 'walk') return;
+      draggingWalk = true; prevX = e.clientX; prevY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => { draggingWalk = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (navMode !== 'walk' || !draggingWalk) return;
+      const dx = e.clientX - prevX, dy = e.clientY - prevY;
+      prevX = e.clientX; prevY = e.clientY;
+      yaw -= dx * 0.0042;
+      pitch = THREE.MathUtils.clamp(pitch - dy * 0.0042, -Math.PI * 0.46, Math.PI * 0.46);
+      camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+    });
+
+    window.addEventListener('keydown', (e) => keys.add(e.code));
+    window.addEventListener('keyup',   (e) => keys.delete(e.code));
+
+    document.querySelectorAll('#mobile-pad button').forEach(btn => {
+      const dir = btn.dataset.move;
+      const setOn = (val) => (e) => { e.preventDefault(); touchMove[dir] = val; };
+      btn.addEventListener('pointerdown', setOn(1));
+      btn.addEventListener('pointerup', setOn(0));
+      btn.addEventListener('pointerleave', setOn(0));
+      btn.addEventListener('pointercancel', setOn(0));
+    });
+
+    function goPreset(name) {
+      const p = PRESETS[name];
+      if (!p) return;
+      applyCut(p.cut);
+      camera.position.copy(p.pos);
+      camera.lookAt(p.target);
+      orbit.target.copy(p.target);
+      orbit.update();
+      setNavMode(p.mode);
+      document.querySelectorAll('#preset-buttons button').forEach(b => {
+        b.classList.toggle('active', b.dataset.preset === name);
+      });
+    }
+
+    document.querySelectorAll('#mode-buttons button').forEach(b => b.addEventListener('click', () => setNavMode(b.dataset.mode)));
+    document.querySelectorAll('#cut-buttons button').forEach(b => b.addEventListener('click', () => applyCut(b.dataset.cut)));
+    document.querySelectorAll('#preset-buttons button').forEach(b => b.addEventListener('click', () => goPreset(b.dataset.preset)));
+
+    // Load GLB
+    const loaderEl = document.getElementById('loader');
+    const barEl = document.getElementById('bar');
+    const pctEl = document.getElementById('pct');
+    const errEl = document.getElementById('err-banner');
+
+    new GLTFLoader().load(
+      './house_project.glb',
+      (gltf) => {
+        gltf.scene.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const m of mats) {
+              if (!m) continue;
+              if (!modelMaterials.includes(m)) {
+                modelMaterials.push(m);
+              }
+              if (m.name === 'Window_Glass_Mat') {
+                m.transparent = true;
+                m.opacity = 0.28;
+                m.roughness = 0.08;
+                m.depthWrite = false;
+                obj.castShadow = false;
+              }
+            }
+          }
+        });
+        scene.add(gltf.scene);
+        loaderEl.classList.add('hidden');
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const p = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+          barEl.style.width = p + '%';
+          pctEl.textContent = p + '%';
+        }
+      },
+      (err) => {
+        console.error(err);
+        errEl.style.display = 'block';
+        errEl.innerHTML = 'Could not load <code>house_project.glb</code>. Note: browsers block loading local <code>.glb</code> files directly over <code>file://</code> — serve this folder via HTTP or GitHub Pages.';
+      }
+    );
+
+    const clock = new THREE.Clock();
+    const fwdVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      if (navMode === 'orbit') {
+        orbit.update();
+      } else {
+        const speed = 2.6 * dt;
+        fwdVec.set(0, 0, -1).applyEuler(new THREE.Euler(0, yaw, 0, 'YXZ')).normalize();
+        rightVec.set(1, 0, 0).applyEuler(new THREE.Euler(0, yaw, 0, 'YXZ')).normalize();
+        if (keys.has('KeyW') || keys.has('ArrowUp')    || touchMove.fwd)   camera.position.addScaledVector(fwdVec, speed);
+        if (keys.has('KeyS') || keys.has('ArrowDown')  || touchMove.back)  camera.position.addScaledVector(fwdVec, -speed);
+        if (keys.has('KeyD') || keys.has('ArrowRight') || touchMove.right) camera.position.addScaledVector(rightVec, speed);
+        if (keys.has('KeyA') || keys.has('ArrowLeft')  || touchMove.left)  camera.position.addScaledVector(rightVec, -speed);
+        if (keys.has('KeyE') || keys.has('Space')      || touchMove.up)    camera.position.y += speed * 0.8;
+        if (keys.has('KeyQ') || keys.has('ShiftLeft')  || touchMove.dn)    camera.position.y = Math.max(0.5, camera.position.y - speed * 0.8);
+      }
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
