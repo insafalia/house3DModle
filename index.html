@@ -206,6 +206,7 @@
     </div>
 
     <div class="card btn-row">
+      <button id="btn-time-toggle" title="Switch Day / Evening lighting">Evening</button>
       <button id="btn-mode-toggle" title="Switch Orbit / Walk">Walk</button>
       <button id="btn-tap-hide" title="Tap any wall or object to hide it">Tap Hide</button>
       <button id="btn-layers" class="active">Hide / Show <span class="badge" id="hidden-badge" style="display:none">0</span></button>
@@ -289,6 +290,7 @@
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
     const FT = 0.3048;
     // Convert Blender (X, Y, Z) in feet -> Three.js Y-up meters (X, Z, -Y)
@@ -317,20 +319,22 @@
 
     // Logical layer groups for Hide / Show drawer
     const LAYER_DEFS = [
-      { id: 'roof',     label: 'Roof & Headroom',         match: n => /^(RoofSlab_|Parapet_|Wall_HR_|Door_Headroom_)/i.test(n) },
+      { id: 'facade',   label: 'Facade Slats & Lighting', match: n => /^(Facade_|Roof_Parapet_Coping)/i.test(n) },
+      { id: 'compound', label: 'Compound Wall & Gate',    match: n => /^(Compound_Wall|Gate_Pillar)/i.test(n) },
+      { id: 'roof',     label: 'Roof & Headroom',         match: n => /^(RoofSlab_|Parapet_|Wall_HR_|Door_Headroom_|Exterior_Parapet_)/i.test(n) },
       { id: 'f1_walls', label: '1st Floor Walls',         match: n => /^Wall_1F_/i.test(n) },
       { id: 'f1_open',  label: '1st Floor Doors & Glass', match: n => /^(Door_1F_|Window_1F_|Balcony_1F_Glass)/i.test(n) },
-      { id: 'f1_int',   label: '1st Floor Slab & Rooms',  match: n => /^(FloorSlab_1stFloor|Floor_Tiles_1F|Bath_.*_1F|Balcony_.*1F|Balcony_Roof|Loft_.*1F|Stair_1F_)/i.test(n) },
-      { id: 'gf_walls', label: 'Ground Floor Walls',      match: n => /^(Wall_[ABCD]_|Wall_Int_|House_Plinth_)/i.test(n) },
+      { id: 'f1_int',   label: '1st Floor Slab & Rooms',  match: n => /^(FloorSlab_1stFloor|Floor_Tiles_1F|Bath_.*_1F|Balcony_.*1F|Balcony_Roof|Loft_.*1F|Stair_1F_|1F_FrontRoom_|1F_BackRoom_)/i.test(n) },
+      { id: 'gf_walls', label: 'Ground Floor Walls',      match: n => /^(Wall_[ABCD]_|Wall_Int_|House_Plinth_|Exterior_Elevation_)/i.test(n) },
       { id: 'gf_open',  label: 'Ground Doors & Windows',  match: n => /^(Door_Main_|Door_Int_|Window_Bath_|Window_Hall_|Window_Int_)/i.test(n) },
       { id: 'garden',   label: 'Center Garden (OTS)',     match: n => /^OTS_Garden_/i.test(n) },
       { id: 'gf_int',   label: 'Ground Furniture & Tiles',match: n => /^(Hall_|GF_|Kitchen_|Bath_.*_GF|Loft_.*_GF|Loft_Slab_Bedroom|Loft_Slab_Kitchen)/i.test(n) },
-      { id: 'struct',   label: 'Pillars & GF Stairs',     match: n => /^(Pillar_|Stair_Flight|Stair_Landing)/i.test(n) },
+      { id: 'struct',   label: 'Pillars & GF Stairs',     match: n => /^(Pillar_|Stair_Flight|Stair_Landing|Interior_Stair_)/i.test(n) },
       { id: 'env',      label: 'Trees, Road & Ground',    match: n => /^(Tree_|Shrub_|Site_|Entrance_Granite|Land_Plot)/i.test(n) },
     ];
 
     const container = document.getElementById('canvas-container');
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -341,7 +345,12 @@
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xd6e6f2, 0.0045);
+    scene.fog = new THREE.FogExp2(0xd6e6f2, 0.0038);
+
+    // Environment PBR reflections for glass, granite, steel, wood & ceramic tiles
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.55;
 
     const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.05, 400);
     camera.position.copy(PRESETS.exterior.pos);
@@ -356,7 +365,8 @@
     orbit.update();
 
     // Daylight + Soft Bounce Fill
-    scene.add(new THREE.HemisphereLight(0xf6faff, 0x8ea17c, 1.35));
+    const hemi = new THREE.HemisphereLight(0xf6faff, 0x8ea17c, 1.35);
+    scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xfff5e4, 2.25);
     sun.position.set(18, 32, 16);
@@ -373,6 +383,34 @@
     const fill = new THREE.DirectionalLight(0xd9e8ff, 0.85);
     fill.position.set(-16, 18, -14);
     scene.add(fill);
+
+    // Warm architectural point lights (brightened in Evening mode)
+    const warmLights = [
+      new THREE.PointLight(0xffcf87, 0.4, 8),
+      new THREE.PointLight(0xffcf87, 0.4, 8),
+      new THREE.PointLight(0xffcf87, 0.5, 9),
+    ];
+    warmLights[0].position.copy(pt(2.0, -2.0, 12.6)); // Under 1F balcony
+    warmLights[1].position.copy(pt(2.0, -2.0, 23.1)); // Under balcony roof
+    warmLights[2].position.copy(pt(3.3, -10.5, 6.8)); // Gate pillar lamps
+    warmLights.forEach(l => scene.add(l));
+
+    let isEvening = false;
+    const btnTime = document.getElementById('btn-time-toggle');
+    btnTime.addEventListener('click', () => {
+      isEvening = !isEvening;
+      btnTime.textContent = isEvening ? 'Day' : 'Evening';
+      btnTime.classList.toggle('active', isEvening);
+      document.body.style.background = isEvening
+        ? 'linear-gradient(180deg, #0f172a 0%, #1e293b 55%, #334155 100%)'
+        : 'linear-gradient(180deg, #b8d3eb 0%, #dce9f5 60%, #e9eef2 100%)';
+      scene.fog.color.setHex(isEvening ? 0x1e293b : 0xd6e6f2);
+      hemi.intensity = isEvening ? 0.35 : 1.35;
+      sun.intensity  = isEvening ? 0.35 : 2.25;
+      fill.intensity = isEvening ? 0.20 : 0.85;
+      scene.environmentIntensity = isEvening ? 0.18 : 0.45;
+      warmLights.forEach(l => { l.intensity = isEvening ? 5.5 : 0.4; });
+    });
 
     // State
     const modelMaterials = [];
@@ -526,7 +564,6 @@
     document.querySelectorAll('[data-cut-drawer]').forEach(b => b.addEventListener('click', () => applyCut(b.dataset.cutDrawer)));
     document.querySelectorAll('#preset-buttons button').forEach(b => b.addEventListener('click', () => goPreset(b.dataset.preset)));
 
-    // Drawer open/close
     const drawer = document.getElementById('layers-drawer');
     document.getElementById('btn-layers').addEventListener('click', () => drawer.classList.toggle('open'));
     document.getElementById('btn-close-drawer').addEventListener('click', () => drawer.classList.remove('open'));
@@ -585,7 +622,7 @@
     layerState.other = { visible: true, meshes: [] };
 
     new GLTFLoader().load(
-      './house_project.glb',
+      './house_project.glb?v=realistic2',
       (gltf) => {
         gltf.scene.traverse((obj) => {
           if (obj.isMesh) {
@@ -612,7 +649,8 @@
               if (m.name === 'Window_Glass_Mat') {
                 m.transparent = true;
                 m.opacity = 0.28;
-                m.roughness = 0.08;
+                m.roughness = 0.06;
+                m.envMapIntensity = 1.6;
                 m.depthWrite = false;
                 obj.castShadow = false;
               }
