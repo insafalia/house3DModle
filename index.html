@@ -280,7 +280,6 @@
       <button id="btn-model-toggle" class="active" title="Toggle between Photoreal PBR model and original Before model">Model: Photoreal</button>
       <button id="btn-photos" title="View Cycles Before/After photo renders">Photos</button>
       <button id="btn-time-toggle" title="Switch Day / Evening lighting">Evening</button>
-      <button id="btn-mode-toggle" title="Switch Orbit / Walk">Walk</button>
       <button id="btn-tap-hide" title="Tap any wall or object to hide it">Tap Hide</button>
       <button id="btn-layers" class="active">Hide / Show <span class="badge" id="hidden-badge" style="display:none">0</span></button>
     </div>
@@ -574,8 +573,10 @@
       navMode = mode;
       orbit.enabled = (mode === 'orbit');
       document.body.classList.toggle('walk-mode', mode === 'walk');
-      btnModeToggle.textContent = mode === 'walk' ? 'Orbit' : 'Walk';
-      btnModeToggle.classList.toggle('active', mode === 'walk');
+      if (btnModeToggle) {
+        btnModeToggle.textContent = mode === 'walk' ? 'Orbit' : 'Walk';
+        btnModeToggle.classList.toggle('active', mode === 'walk');
+      }
       if (mode === 'walk') {
         syncYawPitchFromCamera();
       } else {
@@ -584,7 +585,9 @@
         orbit.update();
       }
     }
-    btnModeToggle.addEventListener('click', () => setNavMode(navMode === 'orbit' ? 'walk' : 'orbit'));
+    if (btnModeToggle) {
+      btnModeToggle.addEventListener('click', () => setNavMode(navMode === 'orbit' ? 'walk' : 'orbit'));
+    }
 
     // Tap-to-Hide raycaster
     const raycaster = new THREE.Raycaster();
