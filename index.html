@@ -31,7 +31,7 @@
       top: max(10px, env(safe-area-inset-top));
       left: max(10px, env(safe-area-inset-left));
       right: max(10px, env(safe-area-inset-right));
-      display: flex; gap: 8px; align-items: center; justify-content: space-between;
+      display: flex; gap: 8px; align-items: center; justify-content: flex-end;
       pointer-events: none; z-index: 15;
     }
     .card {
@@ -276,11 +276,6 @@
 
   <!-- Top Bar -->
   <div class="hud-top">
-    <div class="card brand">
-      <h1>House 3D · Photoreal</h1>
-      <span>Ground + 1st Floor + Terrace · PBR Edition</span>
-    </div>
-
     <div class="card btn-row">
       <button id="btn-model-toggle" class="active" title="Toggle between Photoreal PBR model and original Before model">Model: Photoreal</button>
       <button id="btn-photos" title="View Cycles Before/After photo renders">Photos</button>
