@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>House 3D Interactive Viewer</title>
+  <title>House 3D Photoreal · Interactive Viewer</title>
   <style>
     :root {
       --panel-bg: rgba(15, 23, 36, 0.84);
@@ -185,6 +185,29 @@
       .brand h1 { font-size: 13px; }
       button { padding: 7px 10px; font-size: 12px; }
     }
+
+    /* Cycles Photo Comparison Modal */
+    #photos-modal {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      background: rgba(8, 12, 20, 0.88); backdrop-filter: blur(10px);
+      padding: 20px; overflow-y: auto;
+    }
+    #photos-modal.open { display: block; }
+    .photos-wrap { max-width: 1120px; margin: 0 auto; }
+    .photos-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--panel-border);
+    }
+    .photos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .photo-card {
+      background: var(--panel-solid); border: 1px solid var(--panel-border);
+      border-radius: 12px; padding: 12px;
+    }
+    .photo-card h3 { font-size: 13px; margin-bottom: 8px; color: var(--accent); }
+    .photo-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .photo-pair figure { margin: 0; }
+    .photo-pair img { width: 100%; border-radius: 8px; display: block; border: 1px solid var(--panel-border); }
+    .photo-pair figcaption { font-size: 11px; color: var(--muted); margin-top: 4px; text-align: center; }
   </style>
   <script type="importmap">
   {
@@ -201,11 +224,13 @@
   <!-- Top Bar -->
   <div class="hud-top">
     <div class="card brand">
-      <h1>House 3D</h1>
-      <span>Ground + 1st Floor + Terrace</span>
+      <h1>House 3D · Photoreal</h1>
+      <span>Ground + 1st Floor + Terrace · PBR Edition</span>
     </div>
 
     <div class="card btn-row">
+      <button id="btn-model-toggle" class="active" title="Toggle between Photoreal PBR model and original Before model">Model: Photoreal</button>
+      <button id="btn-photos" title="View Cycles Before/After photo renders">Photos</button>
       <button id="btn-time-toggle" title="Switch Day / Evening lighting">Evening</button>
       <button id="btn-mode-toggle" title="Switch Orbit / Walk">Walk</button>
       <button id="btn-tap-hide" title="Tap any wall or object to hide it">Tap Hide</button>
@@ -277,6 +302,45 @@
     </div>
   </aside>
 
+  <div id="photos-modal" aria-label="Cycles Before and After Renders">
+    <div class="photos-wrap">
+      <div class="photos-head">
+        <h2>Cycles Photoreal Renders (Before vs After)</h2>
+        <button id="btn-close-photos">&#10005; Close</button>
+      </div>
+      <div class="photos-grid">
+        <div class="photo-card">
+          <h3>Exterior Front 3/4</h3>
+          <div class="photo-pair">
+            <figure><img src="./renders/before_01_exterior.png" alt="Before Exterior"><figcaption>Before (EEVEE)</figcaption></figure>
+            <figure><img src="./renders/after_01_exterior.png" alt="After Exterior"><figcaption>After (Cycles + HDRI)</figcaption></figure>
+          </div>
+        </div>
+        <div class="photo-card">
+          <h3>Living Hall &amp; TV Unit</h3>
+          <div class="photo-pair">
+            <figure><img src="./renders/before_02_living_hall.png" alt="Before Living Hall"><figcaption>Before (EEVEE)</figcaption></figure>
+            <figure><img src="./renders/after_02_living_hall.png" alt="After Living Hall"><figcaption>After (Cycles + PBR)</figcaption></figure>
+          </div>
+        </div>
+        <div class="photo-card">
+          <h3>Sofa &amp; Wall Art View</h3>
+          <div class="photo-pair">
+            <figure><img src="./renders/before_03_sofa_view.png" alt="Before Sofa View"><figcaption>Before (EEVEE)</figcaption></figure>
+            <figure><img src="./renders/after_03_sofa_view.png" alt="After Sofa View"><figcaption>After (Cycles + Props)</figcaption></figure>
+          </div>
+        </div>
+        <div class="photo-card">
+          <h3>Kitchen</h3>
+          <div class="photo-pair">
+            <figure><img src="./renders/before_04_kitchen.png" alt="Before Kitchen"><figcaption>Before (EEVEE)</figcaption></figure>
+            <figure><img src="./renders/after_04_kitchen.png" alt="After Kitchen"><figcaption>After (Cycles + Granite)</figcaption></figure>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="loader">
     <div class="loader-box">
       <div style="font-size:15px;font-weight:600;">Loading 3D House Model...</div>
@@ -319,6 +383,7 @@
 
     // Logical layer groups for Hide / Show drawer
     const LAYER_DEFS = [
+      { id: 'props',    label: 'Interior Props & Art',    match: n => /^(Prop_|catalogue_|hanging_picture_frame|wooden_bowl|ceramic_vase|potted_plant)/i.test(n) },
       { id: 'facade',   label: 'Facade Slats & Lighting', match: n => /^(Facade_|Roof_Parapet_Coping)/i.test(n) },
       { id: 'compound', label: 'Compound Wall & Gate',    match: n => /^(Compound_Wall|Gate_Pillar)/i.test(n) },
       { id: 'roof',     label: 'Roof & Headroom',         match: n => /^(RoofSlab_|Parapet_|Wall_HR_|Door_Headroom_|Exterior_Parapet_)/i.test(n) },
@@ -350,7 +415,7 @@
     // Environment PBR reflections for glass, granite, steel, wood & ceramic tiles
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.72;
 
     const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.05, 400);
     camera.position.copy(PRESETS.exterior.pos);
@@ -612,68 +677,117 @@
       if (st) setLayerVisible('roof', !st.visible);
     });
 
-    // Load GLB
+    // Load GLB (Photoreal PBR default + switchable to Before model)
     const loaderEl = document.getElementById('loader');
     const barEl = document.getElementById('bar');
     const pctEl = document.getElementById('pct');
     const errEl = document.getElementById('err-banner');
+    const gltfLoader = new GLTFLoader();
+    let activeModelRoot = null;
+    let currentCutMode = 'full';
+    let isPhotorealModel = true;
 
-    for (const def of LAYER_DEFS) layerState[def.id] = { visible: true, meshes: [] };
-    layerState.other = { visible: true, meshes: [] };
+    const btnModelToggle = document.getElementById('btn-model-toggle');
+    const photosModal = document.getElementById('photos-modal');
+    document.getElementById('btn-photos').addEventListener('click', () => photosModal.classList.add('open'));
+    document.getElementById('btn-close-photos').addEventListener('click', () => photosModal.classList.remove('open'));
+    photosModal.addEventListener('click', (e) => { if (e.target === photosModal) photosModal.classList.remove('open'); });
 
-    new GLTFLoader().load(
-      './house_project.glb?v=realistic2',
-      (gltf) => {
-        gltf.scene.traverse((obj) => {
-          if (obj.isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-            allMeshes.push(obj);
-
-            // Assign to layer group
-            const name = obj.name || (obj.parent && obj.parent.name) || '';
-            let matched = false;
-            for (const def of LAYER_DEFS) {
-              if (def.match(name)) {
-                layerState[def.id].meshes.push(obj);
-                matched = true;
-                break;
-              }
-            }
-            if (!matched) layerState.other.meshes.push(obj);
-
-            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-            for (const m of mats) {
-              if (!m) continue;
-              if (!modelMaterials.includes(m)) modelMaterials.push(m);
-              if (m.name === 'Window_Glass_Mat') {
-                m.transparent = true;
-                m.opacity = 0.28;
-                m.roughness = 0.06;
-                m.envMapIntensity = 1.6;
-                m.depthWrite = false;
-                obj.castShadow = false;
-              }
-            }
-          }
-        });
-        buildLayerUI();
-        scene.add(gltf.scene);
-        loaderEl.classList.add('hidden');
-      },
-      (xhr) => {
-        if (xhr.total > 0) {
-          const p = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
-          barEl.style.width = p + '%';
-          pctEl.textContent = p + '%';
-        }
-      },
-      (err) => {
-        console.error(err);
-        errEl.style.display = 'block';
-        errEl.innerHTML = 'Could not load <code>house_project.glb</code>. Serve this folder via HTTP or Vercel.';
+    function resetSceneModelState() {
+      if (activeModelRoot) {
+        scene.remove(activeModelRoot);
+        activeModelRoot = null;
       }
-    );
+      modelMaterials.length = 0;
+      allMeshes.length = 0;
+      manuallyHidden.length = 0;
+      for (const def of LAYER_DEFS) layerState[def.id] = { visible: true, meshes: [] };
+      layerState.other = { visible: true, meshes: [] };
+    }
+
+    function loadHouseGLB(url) {
+      resetSceneModelState();
+      errEl.style.display = 'none';
+      barEl.style.width = '0%';
+      pctEl.textContent = '0%';
+      loaderEl.classList.remove('hidden');
+
+      gltfLoader.load(
+        url,
+        (gltf) => {
+          activeModelRoot = gltf.scene;
+          gltf.scene.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              allMeshes.push(obj);
+
+              // Assign to layer group
+              const name = obj.name || (obj.parent && obj.parent.name) || '';
+              let matched = false;
+              for (const def of LAYER_DEFS) {
+                if (def.match(name)) {
+                  layerState[def.id].meshes.push(obj);
+                  matched = true;
+                  break;
+                }
+              }
+              if (!matched) layerState.other.meshes.push(obj);
+
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              for (const m of mats) {
+                if (!m) continue;
+                if (!modelMaterials.includes(m)) modelMaterials.push(m);
+                if (m.name === 'Window_Glass_Mat' || m.name === 'hanging_picture_frame_01_glass') {
+                  m.transparent = true;
+                  m.opacity = m.name === 'Window_Glass_Mat' ? 0.26 : 0.14;
+                  m.roughness = 0.05;
+                  m.envMapIntensity = 1.6;
+                  m.depthWrite = false;
+                  obj.castShadow = false;
+                } else if (m.name === 'TV_Screen_Mat') {
+                  m.roughness = 0.05;
+                  m.metalness = 0.12;
+                  m.envMapIntensity = 1.5;
+                }
+              }
+            }
+          });
+          buildLayerUI();
+          applyCut(currentCutMode);
+          updateHiddenBadge();
+          scene.add(gltf.scene);
+          loaderEl.classList.add('hidden');
+        },
+        (xhr) => {
+          if (xhr.total > 0) {
+            const p = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+            barEl.style.width = p + '%';
+            pctEl.textContent = p + '%';
+          }
+        },
+        (err) => {
+          console.error(err);
+          errEl.style.display = 'block';
+          errEl.innerHTML = 'Could not load <code>' + url + '</code>. Serve this folder via HTTP on localhost:3000.';
+        }
+      );
+    }
+
+    const origApplyCut = applyCut;
+    applyCut = function(mode) {
+      currentCutMode = mode;
+      origApplyCut(mode);
+    };
+
+    btnModelToggle.addEventListener('click', () => {
+      isPhotorealModel = !isPhotorealModel;
+      btnModelToggle.textContent = isPhotorealModel ? 'Model: Photoreal' : 'Model: Before';
+      btnModelToggle.classList.toggle('active', isPhotorealModel);
+      loadHouseGLB(isPhotorealModel ? './house_project_photoreal.glb?v=photoreal2' : './house_project.glb?v=before1');
+    });
+
+    loadHouseGLB('./house_project_photoreal.glb?v=photoreal2');
 
     const clock = new THREE.Clock();
     const fwdVec = new THREE.Vector3();
